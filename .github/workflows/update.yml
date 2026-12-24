@@ -18,18 +18,20 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v5
-      - name: Copy the released formula
+      - name: Update the formula to the latest dooc release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh api -H 'Accept: application/vnd.github.raw+json' \
-            'repos/dooc-dev/dooc/contents/Formula/dooc.rb?ref=main' > Formula/dooc.rb
+          # A release is marked latest only after every archive is published.
+          tag=$(gh release view --repo dooc-dev/dooc --json tagName --jq .tagName)
+          version=${tag#dooc-v}
+          gh release download "$tag" --repo dooc-dev/dooc --pattern SHA256SUMS --dir "$RUNNER_TEMP"
+          ./update.sh "$version" "$RUNNER_TEMP/SHA256SUMS"
           ruby -c Formula/dooc.rb
           if git diff --quiet; then
             echo "The formula is up to date"
             exit 0
           fi
-          version=$(sed -n 's/^  version "\(.*\)"/\1/p' Formula/dooc.rb)
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git commit -am "Update dooc to $version"
